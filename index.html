@@ -1,0 +1,186 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#172b4d">
+<meta name="description" content="Private, local business card scanner and contact book.">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icon.svg" type="image/svg+xml">
+<title>CardVault — Business Card Scanner</title>
+<style>
+:root{--navy:#172b4d;--blue:#2c65a0;--bg:#f3f5f8;--ink:#172033;--muted:#657187;--line:#dce2eb;--white:#fff;--good:#177245;--warn:#9a5b00}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.45 system-ui,-apple-system,Segoe UI,Roboto,sans-serif}
+header{background:var(--navy);color:#fff;padding:18px max(18px,calc((100vw - 760px)/2));position:sticky;top:0;z-index:5}
+.brand{font-size:21px;font-weight:750;letter-spacing:.2px}.sub{font-size:12px;opacity:.8}
+main{max-width:760px;margin:auto;padding:18px 14px 48px}.tabs{display:flex;gap:8px;margin:0 0 16px}
+button,.btn{border:0;border-radius:12px;padding:12px 15px;background:var(--navy);color:white;font-weight:650;font-size:15px;cursor:pointer}
+button.secondary,.btn.secondary{background:#e6ebf2;color:var(--navy)}button:disabled{opacity:.45;cursor:not-allowed}
+.tab{flex:1}.tab.active{background:var(--blue);color:white}
+.panel{background:var(--white);border:1px solid var(--line);border-radius:16px;padding:16px;margin-bottom:14px;box-shadow:0 2px 8px #172b4d0a}
+h2{font-size:18px;margin:0 0 12px}h3{font-size:15px;margin:16px 0 8px}
+.muted{color:var(--muted);font-size:13px}.row{display:flex;gap:10px;align-items:center;flex-wrap:wrap}.row>*{flex:1}
+input,select,textarea{width:100%;padding:12px;border:1px solid #cbd4e1;border-radius:10px;font:inherit;background:#fff;color:var(--ink)}
+textarea{min-height:90px;resize:vertical}label{display:block;font-size:13px;font-weight:650;color:#45536a;margin:11px 0 5px}
+.fieldgrid{display:grid;grid-template-columns:1fr 1fr;gap:0 12px}.full{grid-column:1/-1}
+#photoPreview{width:100%;max-height:270px;object-fit:contain;background:#eef1f5;border-radius:12px;margin-top:12px;display:none}
+#status{margin:12px 0;font-size:13px;color:var(--muted)}.statusgood{color:var(--good)!important}.statuswarn{color:var(--warn)!important}
+.contact{display:flex;gap:12px;align-items:flex-start}.thumb{width:62px;height:62px;object-fit:cover;border-radius:9px;background:#edf0f4;flex:none}
+.contact strong{display:block}.contact small{color:var(--muted)}.contact .meta{flex:1;min-width:0}.contact button{padding:8px 10px;font-size:13px}
+.actions{display:flex;gap:8px;flex-wrap:wrap;margin-top:12px}.actions button{flex:1}
+.hidden{display:none!important}.pill{display:inline-block;background:#edf2f8;color:#334d70;padding:3px 8px;border-radius:99px;font-size:11px;margin-top:5px}
+hr{border:0;border-top:1px solid var(--line);margin:14px 0}
+.notice{background:#f1f6fc;border-radius:10px;padding:10px 12px;font-size:13px;color:#344b6a}
+@media(max-width:520px){.fieldgrid{grid-template-columns:1fr}.full{grid-column:auto}.tabs button{padding:11px 8px;font-size:14px}}
+</style>
+</head>
+<body>
+<header><div class="brand">CardVault</div><div class="sub">Business card scanner · stored on this device</div></header>
+<main>
+<div class="tabs">
+<button class="tab active" id="scanTab" onclick="showTab('scan')">＋ Scan card</button>
+<button class="tab secondary" id="bookTab" onclick="showTab('book')">Contacts <span id="count">0</span></button>
+</div>
+<section id="scanView">
+<div class="panel">
+<h2>Capture a business card</h2>
+<div class="muted">Take a photo or choose an existing image. One side per contact.</div>
+<div class="actions">
+<label class="btn" style="text-align:center;margin:0;cursor:pointer">Take photo<input id="cameraInput" type="file" accept="image/*" capture="environment" hidden></label>
+<label class="btn secondary" style="text-align:center;margin:0;cursor:pointer">Choose photo<input id="fileInput" type="file" accept="image/*" hidden></label>
+</div>
+<img id="photoPreview" alt="Business card preview">
+<div id="status">Your photos and contacts stay in this browser on this phone.</div>
+<button id="ocrBtn" class="hidden" onclick="runOCR()">Extract contact details</button>
+</div>
+<div id="editor" class="panel hidden">
+<h2>Review contact</h2>
+<div class="notice">Check the extracted details before saving. OCR can misread small print, stylized fonts, and phone numbers.</div>
+<div class="fieldgrid">
+<div><label for="name">Full name</label><input id="name" autocomplete="name"></div>
+<div><label for="title">Job title</label><input id="title"></div>
+<div class="full"><label for="company">Company</label><input id="company" autocomplete="organization"></div>
+<div><label for="email">Email</label><input id="email" type="email" autocomplete="email"></div>
+<div><label for="website">Website</label><input id="website" autocomplete="url"></div>
+<div><label for="phone1label">Phone 1 type</label><select id="phone1label"><option>Direct</option><option>Cell</option><option>Office</option><option>Main</option><option>Fax</option><option>Other</option></select></div>
+<div><label for="phone1">Phone 1</label><input id="phone1" type="tel"></div>
+<div><label for="phone2label">Phone 2 type</label><select id="phone2label"><option>Cell</option><option>Direct</option><option>Office</option><option>Main</option><option>Fax</option><option>Other</option><option>None</option></select></div>
+<div><label for="phone2">Phone 2</label><input id="phone2" type="tel"></div>
+<div class="full"><label for="address">Street address</label><input id="address" autocomplete="street-address"></div>
+<div><label for="city">City</label><input id="city" autocomplete="address-level2"></div>
+<div><label for="state">State</label><input id="state" autocomplete="address-level1"></div>
+<div><label for="zip">ZIP / postal code</label><input id="zip" autocomplete="postal-code"></div>
+<div><label for="category">Category</label><input id="category" list="categories" placeholder="e.g. Vendor"><datalist id="categories"><option>Business</option><option>Soccer Club / Team</option><option>Sponsor</option><option>Vendor</option><option>Apparel / Retail</option><option>Facility</option><option>Other</option></datalist></div>
+<div class="full"><label for="notes">Notes</label><textarea id="notes" placeholder="Optional notes"></textarea></div>
+<div class="full"><label for="rawText">Recognized text (for checking)</label><textarea id="rawText"></textarea></div>
+</div>
+<div class="actions"><button onclick="saveContact()">Save contact</button><button class="secondary" onclick="resetEditor()">Discard</button></div>
+</div>
+</section>
+<section id="bookView" class="hidden">
+<div class="panel">
+<h2>Contact book</h2>
+<input id="search" placeholder="Search name, company, email, phone…" oninput="renderContacts()">
+<div class="actions">
+<button class="secondary" onclick="exportCSV()">Export CSV</button>
+<button class="secondary" onclick="exportJSON()">Backup JSON</button>
+<button class="secondary" onclick="exportAllVCF()">Export VCF</button>
+<button class="secondary" onclick="document.getElementById('importFile').click()">Import backup</button>
+<input id="importFile" class="hidden" type="file" accept=".json,application/json">
+</div>
+<p class="muted">Export a backup regularly. Browser data can be lost if you clear site data or uninstall/reset the browser.</p>
+</div>
+<div id="contactList"></div>
+</section>
+</main>
+<script src="https://cdn.jsdelivr.net/npm/tesseract.js@5/dist/tesseract.min.js"></script>
+<script>
+const DB_NAME='cardvault-local', STORE='contacts';
+let db, currentImage=null, currentImageUrl=null, editingId=null, worker=null;
+const $=id=>document.getElementById(id);
+function showTab(tab){
+ $('scanView').classList.toggle('hidden',tab!=='scan');$('bookView').classList.toggle('hidden',tab!=='book');
+ $('scanTab').classList.toggle('active',tab==='scan');$('scanTab').classList.toggle('secondary',tab!=='scan');
+ $('bookTab').classList.toggle('active',tab==='book');$('bookTab').classList.toggle('secondary',tab!=='book');
+ if(tab==='book')renderContacts();
+}
+function openDB(){return new Promise((resolve,reject)=>{const r=indexedDB.open(DB_NAME,1);r.onupgradeneeded=()=>{const d=r.result;if(!d.objectStoreNames.contains(STORE))d.createObjectStore(STORE,{keyPath:'id'});};r.onsuccess=()=>{db=r.result;resolve(db)};r.onerror=()=>reject(r.error)})}
+function allContacts(){return new Promise((resolve,reject)=>{const r=db.transaction(STORE).objectStore(STORE).getAll();r.onsuccess=()=>resolve(r.result.sort((a,b)=>b.created-a.created));r.onerror=()=>reject(r.error)})}
+function putContact(c){return new Promise((resolve,reject)=>{const r=db.transaction(STORE,'readwrite').objectStore(STORE).put(c);r.onsuccess=()=>resolve();r.onerror=()=>reject(r.error)})}
+function deleteContact(id){return new Promise((resolve,reject)=>{const r=db.transaction(STORE,'readwrite').objectStore(STORE).delete(id);r.onsuccess=()=>resolve();r.onerror=()=>reject(r.error)})}
+function status(msg,kind=''){ $('status').textContent=msg;$('status').className=kind; }
+function setImage(file){
+ if(!file)return;currentImage=file;if(currentImageUrl)URL.revokeObjectURL(currentImageUrl);currentImageUrl=URL.createObjectURL(file);
+ $('photoPreview').src=currentImageUrl;$('photoPreview').style.display='block';$('ocrBtn').classList.remove('hidden');$('editor').classList.add('hidden');
+ status('Photo ready. Select “Extract contact details”.');
+}
+$('cameraInput').onchange=e=>setImage(e.target.files[0]);$('fileInput').onchange=e=>setImage(e.target.files[0]);
+function canvasFor(img,deg){const c=document.createElement('canvas'),rad=deg*Math.PI/180,w=img.naturalWidth,h=img.naturalHeight;if(deg%180){c.width=h;c.height=w}else{c.width=w;c.height=h}const x=c.getContext('2d');x.translate(c.width/2,c.height/2);x.rotate(rad);x.drawImage(img,-w/2,-h/2);return c}
+async function runOCR(){
+ if(!currentImage)return; $('ocrBtn').disabled=true;status('Loading free text recognition engine…');
+ try{
+  if(!window.Tesseract)throw new Error('OCR library did not load. Connect to the internet and reload the app.');
+  if(!worker)worker=await Tesseract.createWorker('eng',1,{logger:m=>{if(m.status==='recognizing text')status('Reading card… '+Math.round((m.progress||0)*100)+'%')}});
+  const img=new Image();img.src=currentImageUrl;await img.decode();
+  let best={confidence:-1,text:''};
+  for(const deg of [0,90,270,180]){
+   const result=await worker.recognize(canvasFor(img,deg));
+   if(result.data.confidence>best.confidence)best={confidence:result.data.confidence,text:result.data.text};
+  }
+  $('rawText').value=best.text.trim();fillFields(best.text);
+  $('editor').classList.remove('hidden');status('Text extracted. Review every field, especially phone numbers and email addresses.','statusgood');
+ }catch(e){status('Could not read the card: '+e.message,'statuswarn')}
+ finally{$('ocrBtn').disabled=false}
+}
+function fillFields(text){
+ const lines=text.split(/\n/).map(x=>x.replace(/[|]/g,' ').trim()).filter(Boolean);
+ const joined=lines.join('\n');
+ const email=(joined.match(/[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}/i)||[])[0]||'';
+ const urls=(joined.match(/(?:https?:\/\/)?(?:www\.)?[a-z0-9-]+(?:\.[a-z0-9-]+)+\.[a-z]{2,}(?:\/\S*)?/ig)||[]);
+ const phones=[...joined.matchAll(/(?:\+?1[\s.-]?)?(?:\(?\d{3}\)?[\s.-]?)\d{3}[\s.-]?\d{4}/g)].map(m=>m[0].trim()).filter((v,i,a)=>a.indexOf(v)===i);
+ const clean=lines.map(x=>x.replace(/[^a-z0-9 ]/ig,' ').replace(/\s+/g,' ').trim());
+ const nameLine=clean.find(x=>/^[A-Z][a-z]+(?:\s+[A-Z.]?[a-z]+){1,3}$/.test(x))||'';
+ const titleLine=lines.find(x=>/\b(vice president|president|sales representative|executive|manager|director|owner|account|consultant|representative)\b/i.test(x)&&x!==nameLine)||'';
+ let company=lines.find(x=>/\b(inc\.?|llc|corp\.?|company|printing|print group|paper|printers|co\.|group)\b/i.test(x))||'';
+ if(!company)company=lines.find(x=>x===x.toUpperCase()&&x.length>3&&/[A-Z]/.test(x))||'';
+ const addressLine=lines.find(x=>/\b\d{5}(?:-\d{4})?\b/.test(x))||'';
+ let street='',city='',state='',zip='';
+ if(addressLine){const m=addressLine.match(/^(.*?\b(?:street|st|avenue|ave|road|rd|circle|cir|drive|dr|boulevard|blvd|lane|ln|way|court|ct)\b\.?)[,\s]+(.+?),\s*([A-Z]{2})\s+(\d{5}(?:-\d{4})?)/i);if(m){street=m[1].trim();city=m[2].trim();state=m[3].toUpperCase();zip=m[4]}else{const z=addressLine.match(/([A-Z]{2})\s+(\d{5}(?:-\d{4})?)/);if(z){state=z[1];zip=z[2]}}}
+ $('name').value=nameLine;$('title').value=titleLine;$('company').value=company;$('email').value=email;$('website').value=urls.find(u=>!u.includes('@'))||'';
+ $('phone1').value=phones[0]||'';$('phone2').value=phones[1]||'';
+ const lower=joined.toLowerCase();$('phone1label').value=lower.includes('direct')?'Direct':lower.includes('cell')?'Cell':'Office';
+ $('phone2label').value=phones.length>1?(lower.includes('fax')?'Fax':'Cell'):'None';
+ $('address').value=street||addressLine;$('city').value=city;$('state').value=state;$('zip').value=zip;
+ if(!$('category').value)$('category').value='Business';
+}
+function value(id){return $(id).value.trim()}
+async function saveContact(){
+ const c={id:editingId||crypto.randomUUID(),name:value('name'),title:value('title'),company:value('company'),email:value('email'),website:value('website'),
+ phones:[{label:value('phone1label'),number:value('phone1')},{label:value('phone2label'),number:value('phone2')}].filter(p=>p.number&&p.label!=='None'),
+ address:value('address'),city:value('city'),state:value('state'),zip:value('zip'),category:value('category')||'Business',notes:value('notes'),rawText:value('rawText'),
+ image:currentImage?await currentImage.arrayBuffer():null,created:Date.now()};
+ if(!c.name&&!c.company){alert('Please enter at least a name or company.');return}
+ if(editingId){const old=(await allContacts()).find(x=>x.id===editingId);if(old){c.created=old.created;if(!currentImage)c.image=old.image}}
+ await putContact(c);resetEditor();await updateCount();showTab('book');
+}
+function resetEditor(){editingId=null;currentImage=null;if(currentImageUrl)URL.revokeObjectURL(currentImageUrl);currentImageUrl=null;$('photoPreview').style.display='none';$('photoPreview').src='';$('editor').classList.add('hidden');$('ocrBtn').classList.add('hidden');['name','title','company','email','website','phone1','phone2','address','city','state','zip','category','notes','rawText'].forEach(id=>$(id).value='');$('phone1label').value='Direct';$('phone2label').value='Cell';status('Your photos and contacts stay in this browser on this phone.')}
+function esc(s){return String(s||'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]))}
+async function renderContacts(){
+ const q=($('search').value||'').toLowerCase(),items=await allContacts(),filtered=items.filter(c=>[c.name,c.company,c.email,c.category,...(c.phones||[]).map(p=>p.number)].join(' ').toLowerCase().includes(q));
+ $('contactList').innerHTML=filtered.map(c=>`<div class="panel contact"><img class="thumb" src="${c.image?'':'icon.svg'}" data-id="${c.id}" alt=""><div class="meta"><strong>${esc(c.name||c.company||'Unnamed contact')}</strong><div>${esc(c.title)}${c.title&&c.company?' · ':''}${esc(c.company)}</div><small>${esc(c.email)} ${esc((c.phones||[]).map(p=>p.number).join(' · '))}</small><div><span class="pill">${esc(c.category||'Business')}</span></div><div class="actions"><button class="secondary" onclick="editContact('${c.id}')">Edit</button><button class="secondary" onclick="downloadVCF('${c.id}')">Export VCF</button><button class="secondary" onclick="removeContact('${c.id}')">Delete</button></div></div></div>`).join('')||'<div class="panel muted">No contacts found. Scan your first card to get started.</div>';
+ for(const c of filtered){if(c.image){const img=document.querySelector(`img[data-id="${c.id}"]`);if(img)img.src=URL.createObjectURL(new Blob([c.image],{type:'image/jpeg'}))}}
+}
+async function editContact(id){const c=(await allContacts()).find(x=>x.id===id);if(!c)return;editingId=id;currentImage=null;['name','title','company','email','website','address','city','state','zip','category','notes','rawText'].forEach(k=>$(k).value=c[k]||'');$('phone1label').value=c.phones?.[0]?.label||'Direct';$('phone1').value=c.phones?.[0]?.number||'';$('phone2label').value=c.phones?.[1]?.label||'Cell';$('phone2').value=c.phones?.[1]?.number||'';$('editor').classList.remove('hidden');showTab('scan')}
+async function removeContact(id){if(confirm('Delete this contact and its saved card photo?')){await deleteContact(id);renderContacts();updateCount()}}
+function download(name,blob){const a=document.createElement('a');const u=URL.createObjectURL(blob);a.href=u;a.download=name;a.click();setTimeout(()=>URL.revokeObjectURL(u),1500)}
+function vcf(c){const lines=['BEGIN:VCARD','VERSION:3.0',`FN:${c.name||c.company||''}`];if(c.name)lines.push(`N:${c.name.split(' ').reverse().join(';')};;;`);if(c.company)lines.push(`ORG:${c.company}`);if(c.title)lines.push(`TITLE:${c.title}`);if(c.email)lines.push(`EMAIL;TYPE=WORK:${c.email}`);for(const p of c.phones||[])lines.push(`TEL;TYPE=${p.label.toUpperCase()}:${p.number}`);if(c.website)lines.push(`URL:${c.website}`);if(c.address||c.city)lines.push(`ADR;TYPE=WORK:;;${c.address||''};${c.city||''};${c.state||''};${c.zip||''};USA`);if(c.notes)lines.push(`NOTE:${c.notes.replace(/\n/g,' ')}`);lines.push('END:VCARD');return lines.join('\r\n')}
+async function downloadVCF(id){const c=(await allContacts()).find(x=>x.id===id);if(c)download((c.name||'contact').replace(/[^a-z0-9]+/ig,'_')+'.vcf',new Blob([vcf(c)],{type:'text/vcard'}))}
+async function exportAllVCF(){const items=await allContacts();download('cardvault-contacts.vcf',new Blob([items.map(vcf).join('\r\n')],{type:'text/vcard'}))}
+async function exportJSON(){const items=await allContacts();download('cardvault-backup.json',new Blob([JSON.stringify(items)],{type:'application/json'}))}
+function csvCell(v){return '"'+String(v||'').replace(/"/g,'""')+'"'}
+async function exportCSV(){const items=await allContacts(),cols=['name','title','company','email','website','phone1','phone1type','phone2','phone2type','address','city','state','zip','category','notes'];const rows=[cols.join(',')];for(const c of items)rows.push([c.name,c.title,c.company,c.email,c.website,c.phones?.[0]?.number,c.phones?.[0]?.label,c.phones?.[1]?.number,c.phones?.[1]?.label,c.address,c.city,c.state,c.zip,c.category,c.notes].map(csvCell).join(','));download('cardvault-contacts.csv',new Blob([rows.join('\r\n')],{type:'text/csv'}))}
+$('importFile').onchange=async e=>{const f=e.target.files[0];if(!f)return;try{const data=JSON.parse(await f.text());for(const c of data)await putContact(c);await updateCount();renderContacts();alert('Backup imported.')}catch(err){alert('Could not import this backup file.')}e.target.value=''}
+async function updateCount(){$('count').textContent=(await allContacts()).length}
+(async()=>{await openDB();await updateCount();if('serviceWorker'in navigator)navigator.serviceWorker.register('./sw.js').catch(()=>{});})();
+</script>
+</body></html>
