@@ -15,4 +15,4 @@ The first visit and first OCR use need an internet connection to load the OCR en
 - Contacts and card photos remain in this browser's local IndexedDB.
 - Use **Backup JSON** for a full restorable backup (including card photos), **Export CSV** for a spreadsheet, and **Export VCF** to import contacts into Android Contacts.
 - Browser data clearing, uninstalling Chrome, or resetting the phone can erase local records. Export backups regularly.
-- This is a first working version. Verify extracted phone numbers, emails, and addresses before saving.
+- OCR enlarges and enhances a central crop of the card and tests multiple orientations. Verify extracted phone numbers, emails, and addresses before saving. For best results, fill most of the camera frame with the card, keep it flat, and avoid glare.

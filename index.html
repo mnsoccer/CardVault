@@ -116,19 +116,52 @@ function setImage(file){
 }
 $('cameraInput').onchange=e=>setImage(e.target.files[0]);$('fileInput').onchange=e=>setImage(e.target.files[0]);
 function canvasFor(img,deg){const c=document.createElement('canvas'),rad=deg*Math.PI/180,w=img.naturalWidth,h=img.naturalHeight;if(deg%180){c.width=h;c.height=w}else{c.width=w;c.height=h}const x=c.getContext('2d');x.translate(c.width/2,c.height/2);x.rotate(rad);x.drawImage(img,-w/2,-h/2);return c}
+function prepareOCRCanvas(source){
+ // Business cards are often photographed with a large amount of desk/background.
+ // Keep a generous central crop, enlarge it, then boost local readability.
+ const sw=source.width,sh=source.height,cropW=Math.round(sw*.76),cropH=Math.round(sh*.76);
+ const sx=Math.round((sw-cropW)/2),sy=Math.round((sh-cropH)/2);
+ const scale=Math.min(3,Math.max(2,1800/Math.max(cropW,cropH)));
+ const out=document.createElement('canvas');out.width=Math.round(cropW*scale);out.height=Math.round(cropH*scale);
+ const ctx=out.getContext('2d',{willReadFrequently:true});
+ ctx.imageSmoothingEnabled=true;ctx.imageSmoothingQuality='high';
+ ctx.drawImage(source,sx,sy,cropW,cropH,0,0,out.width,out.height);
+ const im=ctx.getImageData(0,0,out.width,out.height),d=im.data;
+ for(let i=0;i<d.length;i+=4){
+   let gray=.299*d[i]+.587*d[i+1]+.114*d[i+2];
+   gray=Math.max(0,Math.min(255,(gray-128)*1.55+128));
+   d[i]=d[i+1]=d[i+2]=gray;
+ }
+ ctx.putImageData(im,0,0);
+ return out;
+}
+function textQuality(text,confidence){
+ const useful=(text.match(/[A-Za-z0-9]/g)||[]).length;
+ const total=Math.max(1,text.length);
+ const signals=(text.match(/@|\b(?:com|net|org|phone|cell|office|direct|fax|street|avenue|road)\b|\d{3}[.\s-]?\d{3}[.\s-]?\d{4}/ig)||[]).length;
+ return confidence*.35+(useful/total)*35+Math.min(signals,8)*3+Math.min(useful,220)*.04;
+}
 async function runOCR(){
  if(!currentImage)return; $('ocrBtn').disabled=true;status('Loading free text recognition engine…');
  try{
   if(!window.Tesseract)throw new Error('OCR library did not load. Connect to the internet and reload the app.');
-  if(!worker)worker=await Tesseract.createWorker('eng',1,{logger:m=>{if(m.status==='recognizing text')status('Reading card… '+Math.round((m.progress||0)*100)+'%')}});
+  if(!worker)worker=await Tesseract.createWorker('eng',1,{logger:m=>{if(m.status==='recognizing text')status('Reading enlarged card… '+Math.round((m.progress||0)*100)+'%')}});
+  await worker.setParameters({tessedit_pageseg_mode:Tesseract.PSM.SPARSE_TEXT, preserve_interword_spaces:'1'});
   const img=new Image();img.src=currentImageUrl;await img.decode();
-  let best={confidence:-1,text:''};
+  let best={score:-1,text:''},attempt=0;
   for(const deg of [0,90,270,180]){
-   const result=await worker.recognize(canvasFor(img,deg));
-   if(result.data.confidence>best.confidence)best={confidence:result.data.confidence,text:result.data.text};
+   const rotated=canvasFor(img,deg);
+   const candidates=[prepareOCRCanvas(rotated),rotated];
+   for(const candidate of candidates){
+    attempt++;
+    const result=await worker.recognize(candidate);
+    const t=(result.data.text||'').trim(),score=textQuality(t,result.data.confidence||0);
+    if(score>best.score)best={score,text:t};
+   }
   }
-  $('rawText').value=best.text.trim();fillFields(best.text);
-  $('editor').classList.remove('hidden');status('Text extracted. Review every field, especially phone numbers and email addresses.','statusgood');
+  $('rawText').value=best.text;fillFields(best.text);
+  $('editor').classList.remove('hidden');
+  status(best.text.length>8?'Text extracted from enhanced card image. Review every field, especially phone numbers and email addresses.':'Very little text was detected. Try taking a closer, brighter photo with the card filling most of the frame.','statusgood');
  }catch(e){status('Could not read the card: '+e.message,'statuswarn')}
  finally{$('ocrBtn').disabled=false}
 }
